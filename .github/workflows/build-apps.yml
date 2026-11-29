@@ -113,7 +113,9 @@ jobs:
 
       - name: Read firmware version
         id: fw
-        run: echo "version=$(cat out/version.txt)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(cat out/version.txt)" >> "$GITHUB_OUTPUT"
+          find out -type f | sort
 
       - name: Publish to the "latest" release
         uses: softprops/action-gh-release@v2
@@ -134,8 +136,8 @@ jobs:
 
             See the README for step-by-step instructions. Built from commit ${{ github.sha }}.
           files: |
-            out/PortalGauge-mac.zip
-            out/PortalGauge.exe
+            out/dist/PortalGauge-mac.zip
+            out/dist/PortalGauge.exe
             out/PortalGauge-esp32c3.bin
             out/PortalGauge-esp32c6.bin
             out/PortalGauge-esp32c3-full.bin
