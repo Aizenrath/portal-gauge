@@ -91,6 +91,10 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python portal_gauge.py --selftest selftest-${{ runner.os }}.png
 
+      - name: Test the Windows self-updater
+        if: runner.os == 'Windows'
+        run: python tests/test_windows_updater.py
+
       - name: Build macOS app
         if: runner.os == 'macOS'
         run: |
@@ -103,11 +107,28 @@ jobs:
           codesign --force --deep -s - "dist/Portal Gauge.app"
           cd dist && ditto -c -k --keepParent "Portal Gauge.app" PortalGauge-mac.zip
 
+      - name: Self-test the finished macOS app
+        if: runner.os == 'macOS'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          "dist/Portal Gauge.app/Contents/MacOS/Portal Gauge" --selftest "$PWD/frozen-macOS.png"
+          cat frozen-macOS.png.txt
+
       - name: Build Windows exe
         if: runner.os == 'Windows'
         run: |
           python -c "import portal_gauge as p; p.make_icon_image(True, 256).save('icon.png')"
-          pyinstaller --noconfirm --onefile --noconsole --name PortalGauge --icon icon.png --hidden-import win32pdh --collect-all esptool --add-data "firmware;firmware" portal_gauge.py
+          pyinstaller --noconfirm --onefile --noconsole --name PortalGauge --icon icon.png --hidden-import win32pdh --hidden-import pythoncom --hidden-import win32com.client --collect-all esptool --add-data "firmware;firmware" portal_gauge.py
+
+      - name: Self-test the finished Windows exe
+        if: runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $p = Start-Process -FilePath "dist\PortalGauge.exe" -ArgumentList "--selftest","$PWD\frozen-Windows.png" -Wait -PassThru
+          Get-Content frozen-Windows.png.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -116,6 +137,8 @@ jobs:
             companion/dist/PortalGauge-mac.zip
             companion/dist/PortalGauge.exe
             companion/selftest-*.png
+            companion/frozen-*.png
+            companion/frozen-*.txt
           if-no-files-found: error
 
   release:
@@ -135,6 +158,12 @@ jobs:
           echo "version=$(cat out/version.txt)" >> "$GITHUB_OUTPUT"
           echo "app=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' companion/portal_gauge.py)" >> "$GITHUB_OUTPUT"
           find out -type f | sort
+
+      - name: Write version.json (read by the app's update check)
+        run: |
+          printf '{"app": "%s", "firmware": "%s", "mac": "PortalGauge-mac.zip", "windows": "PortalGauge.exe"}\n' \
+            "${{ steps.fw.outputs.app }}" "${{ steps.fw.outputs.version }}" > out/version.json
+          cat out/version.json
 
       - name: Choose channel
         id: ch
@@ -171,6 +200,7 @@ jobs:
 
             See the README for step-by-step instructions. Built from commit ${{ github.sha }} with ESP32 core ${{ env.ESP32_CORE }}.
           files: |
+            out/version.json
             out/dist/PortalGauge-mac.zip
             out/dist/PortalGauge.exe
             out/PortalGauge-esp32c3.bin

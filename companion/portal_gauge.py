@@ -30,7 +30,8 @@ import time
 import psutil
 
 APP_NAME = "Portal Gauge"
-APP_VERSION = "2.4.1"
+APP_VERSION = "2.5.0"
+UPDATE_REPO = "Aizenrath/portal-gauge"     # GitHub repo whose "latest" release holds the apps
 DEVICE_ID = "PORTAL-GAUGE"
 ESPRESSIF_VID = 0x303A          # only ports with this USB vendor ID are ever probed
 SEND_INTERVAL = 0.5             # seconds between stat updates
@@ -209,11 +210,16 @@ class MacGpuReader(GpuReader):
 
 
 class WinGpuReader(GpuReader):
-    """Windows 10/11: the same 'GPU Engine' performance counters Task Manager uses.
-    Works for NVIDIA, AMD and Intel. Needs pywin32."""
+    """Windows 10/11: GPU load like Task Manager (NVIDIA, AMD, Intel). Needs pywin32.
+
+    First choice: the 'GPU Engine' performance counters (fast). Their names are translated on
+    non-English Windows, so if they can't be found, fall back to the same data through WMI,
+    whose class names are always English."""
 
     COUNTER = r"\GPU Engine(*engtype_3D)\Utilization Percentage"
     REFRESH = 10.0   # re-list counter instances (they change as apps start/stop)
+    WMI_QUERY = ("SELECT Name, UtilizationPercentage FROM "
+                 "Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine")
 
     def __init__(self) -> None:
         import win32pdh  # noqa: F401  (fail early if pywin32 is missing)
@@ -221,7 +227,10 @@ class WinGpuReader(GpuReader):
         self._query = None
         self._counters: list = []
         self._built_at = 0.0
+        self._use_wmi = False
+        self._wmi = None
 
+    # -- performance counters
     def _build(self) -> None:
         self.close()
         pdh = self._pdh
@@ -235,16 +244,14 @@ class WinGpuReader(GpuReader):
         pdh.CollectQueryData(self._query)   # rate counters need a first sample
         self._built_at = time.monotonic()
 
-    def read(self) -> float | None:
+    def _read_pdh(self) -> float | None:
         pdh = self._pdh
-        try:
-            if self._query is None or time.monotonic() - self._built_at > self.REFRESH:
-                self._build()
-                time.sleep(0.1)
-            pdh.CollectQueryData(self._query)
-        except Exception:
-            self._query = None
-            return None
+        if self._query is None or time.monotonic() - self._built_at > self.REFRESH:
+            self._build()
+            time.sleep(0.1)
+        if not self._counters:
+            raise LookupError("no GPU engine counters")
+        pdh.CollectQueryData(self._query)
         total = 0.0
         for c in self._counters:
             try:
@@ -252,6 +259,33 @@ class WinGpuReader(GpuReader):
             except Exception:
                 pass   # process ended since the list was built
         return min(100.0, total)
+
+    # -- WMI fallback (language independent)
+    def _read_wmi(self) -> float | None:
+        if self._wmi is None:
+            import pythoncom
+            import win32com.client
+            pythoncom.CoInitialize()          # this runs on the device thread
+            self._wmi = win32com.client.GetObject("winmgmts:root\\cimv2")
+        rows = self._wmi.ExecQuery(self.WMI_QUERY)
+        total, found = 0.0, False
+        for row in rows:
+            if "engtype_3D" in str(row.Name):
+                found = True
+                total += float(row.UtilizationPercentage or 0)
+        return min(100.0, total) if found else None
+
+    def read(self) -> float | None:
+        if not self._use_wmi:
+            try:
+                return self._read_pdh()
+            except Exception:
+                self.close()
+                self._use_wmi = True          # counters missing or translated: try WMI from now on
+        try:
+            return self._read_wmi()
+        except Exception:
+            return None
 
     def close(self) -> None:
         if self._query is not None:
@@ -371,6 +405,170 @@ def flash_firmware(port: str, chip: str | None, progress_cb=lambda p: None, log=
         progress_cb(100)
         return True, f"Firmware {version} installed."
     return False, "Update failed. Unplug the light, plug it back in and try again.\n\n" + detail
+
+
+# ----------------------------------------------------------------------------
+# App updates (from the GitHub "latest" release; the repo must be public)
+# ----------------------------------------------------------------------------
+
+class UpdateError(Exception):
+    pass
+
+
+def _https_context():
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+def _http_get(url: str, timeout: float = 15):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": f"PortalGauge/{APP_VERSION}"})
+    return urllib.request.urlopen(req, timeout=timeout, context=_https_context())
+
+
+def can_self_update() -> bool:
+    """Only the packaged apps can replace themselves."""
+    return bool(getattr(sys, "frozen", False)) and (IS_MAC or IS_WIN)
+
+
+def check_app_update() -> dict | None:
+    """Returns {"app", "firmware", "url"} if the latest release has a newer app, else None.
+    Raises UpdateError if the check itself failed (offline, repo not public...)."""
+    base = f"https://github.com/{UPDATE_REPO}/releases/latest/download/"
+    try:
+        with _http_get(base + "version.json") as r:
+            info = json.loads(r.read().decode())
+    except Exception as exc:
+        raise UpdateError(f"Couldn't check for updates ({exc}).") from exc
+    latest = str(info.get("app", ""))
+    if version_tuple(latest) <= version_tuple(APP_VERSION):
+        return None
+    asset = info.get("mac" if IS_MAC else "windows") or ("PortalGauge-mac.zip" if IS_MAC else "PortalGauge.exe")
+    return {"app": latest, "firmware": info.get("firmware"), "url": base + asset}
+
+
+def download(url: str, dest: str, progress_cb=lambda p: None) -> None:
+    try:
+        with _http_get(url, timeout=30) as r, open(dest, "wb") as fh:
+            total = int(r.headers.get("Content-Length") or 0)
+            done = 0
+            while True:
+                chunk = r.read(256 * 1024)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                done += len(chunk)
+                if total:
+                    progress_cb(int(done * 100 / total))
+    except Exception as exc:
+        raise UpdateError(f"Download failed ({exc}).") from exc
+    if os.path.getsize(dest) < 1_000_000:          # an error page, not an app
+        raise UpdateError("Download failed (the file is incomplete).")
+
+
+def prepare_app_update(update: dict, progress_cb=lambda p: None) -> list[str]:
+    """Download the new app and stage it. Returns the command that swaps it in and restarts;
+    run it with start_updater() right before quitting."""
+    import subprocess
+    import tempfile
+    if not can_self_update():
+        raise UpdateError("Automatic updates only work in the installed app.")
+    pid = os.getpid()
+    if IS_MAC:
+        app = sys.executable.split(".app/Contents/MacOS")[0] + ".app"
+        if "/AppTranslocation/" in app or not app.endswith(".app"):
+            raise UpdateError("Move Portal Gauge into your Applications folder first, then try again.")
+        if not os.access(os.path.dirname(app), os.W_OK):
+            raise UpdateError(f"Can't write to {os.path.dirname(app)}. Download the update manually.")
+        work = tempfile.mkdtemp(prefix="portalgauge-")
+        zip_path = os.path.join(work, "update.zip")
+        download(update["url"], zip_path, progress_cb)
+        if subprocess.run(["/usr/bin/ditto", "-x", "-k", zip_path, work]).returncode != 0:
+            raise UpdateError("Couldn't unpack the update.")
+        new_app = os.path.join(work, "Portal Gauge.app")
+        if not os.path.isdir(new_app):
+            raise UpdateError("The update doesn't contain the app.")
+        script = os.path.join(work, "install.sh")
+        with open(script, "w") as fh:
+            fh.write(f"""#!/bin/bash
+# Portal Gauge updater: wait for the app to quit, swap in the new version, start it.
+while kill -0 {pid} 2>/dev/null; do sleep 0.3; done
+OLD="{app}"; NEW="{new_app}"
+rm -rf "$OLD.old"
+if mv "$OLD" "$OLD.old" && mv "$NEW" "$OLD"; then rm -rf "$OLD.old"; else mv "$OLD.old" "$OLD"; fi
+xattr -dr com.apple.quarantine "$OLD" 2>/dev/null
+open "$OLD"
+rm -rf "{work}"
+""")
+        return ["/bin/bash", script]
+    # Windows: a running .exe can't be overwritten, so a small batch file swaps it after we exit
+    exe = sys.executable
+    folder = os.path.dirname(exe)
+    if not os.access(folder, os.W_OK):
+        raise UpdateError(f"Can't write to {folder}. Move PortalGauge.exe to e.g. Documents, "
+                          "or download the update manually.")
+    new_exe = exe + ".new"
+    download(update["url"], new_exe, progress_cb)
+    bat = os.path.join(tempfile.gettempdir(), "portalgauge-update.bat")
+    with open(bat, "w") as fh:
+        fh.write(f"""@echo off
+rem Portal Gauge updater: wait for the app to quit, swap in the new version, start it.
+:wait
+tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)
+set tries=0
+:swap
+move /Y "{new_exe}" "{exe}" >nul 2>&1 || (set /a tries+=1 & ping -n 2 127.0.0.1 >nul & if %tries% lss 15 goto swap)
+start "" "{exe}"
+del "%~f0"
+""")
+    return ["cmd.exe", "/c", bat]
+
+
+def selftest_checks() -> tuple[list[str], bool]:
+    """Check the parts a packaged app needs. Returns (report lines, all ok)."""
+    lines, ok = [], True
+
+    def check(name, fn, required=True):
+        nonlocal ok
+        try:
+            lines.append(f"ok   {name}: {fn()}")
+        except Exception as exc:
+            lines.append(f"{'FAIL' if required else 'warn'} {name}: {exc!r}")
+            ok = ok and not required
+
+    frozen = bool(getattr(sys, "frozen", False))
+    def fw():
+        v, files = bundled_firmware()
+        if frozen and not files:
+            raise RuntimeError("no firmware bundled")
+        return f"{v} {sorted(files)}"
+    check("bundled firmware", fw)
+    check("esptool", lambda: __import__("esptool").__version__)
+    check("serial ports", lambda: f"{len(__import__('serial.tools.list_ports', fromlist=['x']).comports())} found")
+    check("stats", lambda: Stats().sample())
+    check("https", lambda: _https_context().protocol)
+    if IS_WIN:
+        check("win32pdh", lambda: __import__("win32pdh").__name__)
+        check("wmi (win32com)", lambda: (__import__("pythoncom"), __import__("win32com.client"))[1].__name__)
+        check("gpu reader", lambda: WinGpuReader().read(), required=False)
+    if IS_MAC:
+        check("gpu reader", lambda: MacGpuReader().read(), required=False)
+    check("self-update supported", lambda: can_self_update(), required=False)
+    return lines, ok
+
+
+def start_updater(cmd: list[str]) -> None:
+    import subprocess
+    kwargs = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if IS_WIN:
+        kwargs["creationflags"] = 0x00000008 | 0x00000200 | 0x08000000   # detached, new group, no window
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen(cmd, **kwargs)
 
 
 # ----------------------------------------------------------------------------

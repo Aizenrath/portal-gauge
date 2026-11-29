@@ -326,8 +326,23 @@ class SettingsWindow(QWidget):
         self.night_to.timeChanged.connect(lambda _t: self._on_night(self.night_cb.isChecked()))
         outer.addWidget(c)
 
-        # firmware
-        c, lay = card("Firmware")
+        # updates: app + firmware
+        c, lay = card("Updates")
+        arow = QHBoxLayout()
+        self.app_label = QLabel()
+        self.app_label.setWordWrap(True)
+        self.app_button = QPushButton("Update app")
+        self.app_button.setObjectName("primary")
+        self.app_button.clicked.connect(self._update_app)
+        arow.addWidget(self.app_label, 1)
+        arow.addWidget(self.app_button)
+        lay.addLayout(arow)
+        self.app_update = None            # dict from check_app_update()
+        self.app_check_error = ""
+        self.app_busy = False
+        self.app_signals = AppUpdateSignals()
+        self.app_signals.checked.connect(self._app_checked)
+        self.app_signals.ready.connect(self._app_ready)
         frow = QHBoxLayout()
         self.fw_label = QLabel()
         self.fw_label.setWordWrap(True)
@@ -346,6 +361,7 @@ class SettingsWindow(QWidget):
         self.flash_signals = FlashSignals()
         self.flash_signals.progress.connect(self.fw_progress.setValue)
         self.flash_signals.done.connect(self._flash_done)
+        self.app_signals.progress.connect(self.fw_progress.setValue)
 
         # footer
         foot = QHBoxLayout()
@@ -417,6 +433,65 @@ class SettingsWindow(QWidget):
         else:
             QMessageBox.warning(self, "Update firmware", msg)
 
+    # -- app updates
+    def check_app_update(self) -> None:
+        if self.app_busy:
+            return
+        sig = self.app_signals
+
+        def work() -> None:
+            try:
+                sig.checked.emit(pg.check_app_update(), "")
+            except pg.UpdateError as exc:
+                sig.checked.emit(None, str(exc))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _app_checked(self, update, error: str) -> None:
+        self.app_update, self.app_check_error = update, error
+        self.refresh()
+
+    def _update_app(self) -> None:
+        u = self.app_update
+        if not u:
+            return
+        if not pg.can_self_update():
+            QMessageBox.information(self, "Update app",
+                                    f"Download Portal Gauge {u['app']} from:\n"
+                                    f"https://github.com/{pg.UPDATE_REPO}/releases/latest")
+            return
+        answer = QMessageBox.question(
+            self, "Update app",
+            f"Download and install Portal Gauge {u['app']}? The app restarts by itself when it's done.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.app_busy = True
+        self.fw_progress.setValue(0)
+        self.fw_progress.setVisible(True)
+        self.refresh()
+        sig = self.app_signals
+
+        def work() -> None:
+            try:
+                cmd = pg.prepare_app_update(u, progress_cb=sig.progress.emit)
+                sig.ready.emit(True, "", cmd)
+            except pg.UpdateError as exc:
+                sig.ready.emit(False, str(exc), None)
+            except Exception as exc:
+                sig.ready.emit(False, f"Update failed ({exc}).", None)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _app_ready(self, ok: bool, msg: str, cmd) -> None:
+        self.app_busy = False
+        self.fw_progress.setVisible(False)
+        if not ok:
+            self.refresh()
+            QMessageBox.warning(self, "Update app", msg)
+            return
+        pg.start_updater(cmd)          # waits for us to quit, swaps the app, starts the new one
+        self.quit_cb()
+
     def closeEvent(self, event) -> None:      # closing the window keeps the app running in the menu bar/tray
         event.ignore()
         self.hide()
@@ -465,6 +540,19 @@ class SettingsWindow(QWidget):
         fw = f"  ·  firmware {link.fw_version}" if link.fw_version else ""
         self.footer.setText(f"Black Portal 3D  ·  app {pg.APP_VERSION}{fw}")
 
+        u = self.app_update
+        if self.app_busy:
+            atext, acan = "Downloading the new app…", False
+        elif u:
+            atext, acan = f"App update available: {pg.APP_VERSION} → {u['app']}", True
+        elif self.app_check_error:
+            atext, acan = f"App {pg.APP_VERSION}. Couldn't check for updates right now.", False
+        else:
+            atext, acan = f"App {pg.APP_VERSION} is up to date.", False
+        self.app_label.setText(atext)
+        self.app_button.setEnabled(acan and not self.flashing)
+        self.app_button.setVisible(bool(u))
+
         bundled, _files = pg.bundled_firmware()
         if self.flashing:
             text, can = "Updating… keep the light plugged in until this finishes.", False
@@ -479,7 +567,7 @@ class SettingsWindow(QWidget):
         else:
             text, can = f"Light firmware unknown. You can install {bundled}.", True
         self.fw_label.setText(text)
-        self.fw_button.setEnabled(can)
+        self.fw_button.setEnabled(can and not self.app_busy)
         self.fw_button.setVisible(bool(bundled))
 
 
@@ -495,6 +583,8 @@ class TrayMenu(QMenu):
         self.status.setEnabled(False)
         self.addAction("Open Portal Gauge…", open_cb)
         self.update_action = self.addAction("Firmware update available…", open_cb)
+        self.app_update_action = self.addAction("App update available…", open_cb)
+        self.app_update_action.setVisible(False)
         self.addSeparator()
         self.left_actions = self._radio_menu("Left ring", pg.SOURCES, lambda i: link.set_left(i))
         self.right_actions = self._radio_menu("Right ring", pg.SOURCES, lambda i: link.set_right(i))
@@ -583,6 +673,12 @@ class FlashSignals(QObject):
     done = Signal(bool, str)
 
 
+class AppUpdateSignals(QObject):
+    checked = Signal(object, str)        # update dict or None, error text
+    progress = Signal(int)
+    ready = Signal(bool, str, object)    # ok, message, updater command
+
+
 def _already_running() -> bool:
     """If another copy is running, ask it to show its window and return True."""
     sock = QLocalSocket()
@@ -656,8 +752,20 @@ def run_app(link: pg.DeviceLink, background: bool = False, selftest: bool = Fals
     timer.timeout.connect(lambda: window.isVisible() and window.preview.tick())
     timer.start(100)
 
+    # look for a new app version shortly after start, then every 6 hours
+    def on_app_checked(update, _err) -> None:
+        menu.app_update_action.setVisible(bool(update))
+        if update and not window.isVisible():
+            tray.showMessage("Portal Gauge", f"Version {update['app']} is available. Open Portal Gauge to update.")
+
+    window.app_signals.checked.connect(on_app_checked)
+    update_timer = QTimer()
+    update_timer.timeout.connect(window.check_app_update)
+    update_timer.start(6 * 3600 * 1000)
+
     if selftest:
-        # Build everything, exercise refresh paths, then exit (CI check without hardware).
+        # Build everything, exercise the UI and every component the packaged app needs,
+        # then exit. Used by CI on the source AND on the finished .app / .exe (no light needed).
         link.last = (37.0, 61.0, None)
         link.gpu_ok = False
         show_window()
@@ -665,12 +773,20 @@ def run_app(link: pg.DeviceLink, background: bool = False, selftest: bool = Fals
         for _ in range(5):
             window.preview.tick()
             app.processEvents()
-        if len(sys.argv) > 2 and sys.argv[-1].endswith(".png"):
-            window.grab().save(sys.argv[-1])
-        print("selftest ok")
-        return 0
+        png = sys.argv[-1] if len(sys.argv) > 2 and sys.argv[-1].endswith(".png") else None
+        if png:
+            window.grab().save(png)
+        report, ok = pg.selftest_checks()
+        report.insert(0, f"ui: window and menu built ({pg.APP_VERSION})")
+        text = "\n".join(report) + ("\nselftest ok\n" if ok else "\nSELFTEST FAILED\n")
+        print(text)
+        if png:
+            with open(png + ".txt", "w") as fh:
+                fh.write(text)
+        return 0 if ok else 1
 
     link.start()
+    QTimer.singleShot(5000, window.check_app_update)
     if not background:
         show_window()
     return app.exec()

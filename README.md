@@ -5,7 +5,7 @@
 - Works with **Mac** (Apple Silicon) and **Windows 10 / 11**
 - Powered by the USB-C cable, no batteries
 - Choose what each ring shows, its colours and brightness, plus night dimming and more
-- Light firmware updates from the app
+- Updates itself (app and gauge firmware) from the app
 
 ---
 
@@ -33,7 +33,8 @@ Go to the **[latest release](../../releases/latest)** and download the file for 
 4. A ring icon appears in the **menu bar** at the top of the screen, and the Portal Gauge window opens.
 
 ### Windows
-1. Move **PortalGauge.exe** somewhere permanent, e.g. your **Documents** folder or `C:\Program Files\Portal Gauge`.
+1. Make a folder **Portal Gauge** in your **Documents** and move **PortalGauge.exe** into it.
+   Keep it somewhere you can write to (not *Program Files*), so the app can update itself.
 2. Double-click it.
 3. **First time only:** if a blue box says *"Windows protected your PC"*, click **More info**, then **Run anyway**.
 4. A ring icon appears in the **system tray** (bottom right, next to the clock; click **^** if you don't see it), and the Portal Gauge window opens.
@@ -77,13 +78,17 @@ The gauge remembers its own settings (rings, colours, brightness, effects), even
 
 ---
 
-## Updating the gauge's firmware
+## Updates
 
-New app versions can include improvements for the gauge itself.
+Everything updates from the app's **Updates** section. You don't need to download anything again.
 
-1. Download and install the newest app (steps 1–2 above). It replaces the old one.
-2. Open the window. If there's an update, the **Firmware** section says **Update available**.
-3. Click **Update firmware** and confirm. **Keep the gauge plugged in** until it says it's done (about 20 seconds).
+**App:** Portal Gauge checks for a new version when it starts and every few hours. When there is one, the menu shows **App update available…** and the window shows **Update app**. Click it, confirm, and the app downloads the new version, restarts by itself, and you're done.
+- Mac: the app must be in your **Applications** folder to update itself.
+- Windows: the .exe must be in a folder you can write to, like *Documents\Portal Gauge*.
+
+**Gauge firmware:** new app versions can include improvements for the gauge itself. After an app update, the **Updates** section shows **Firmware update available**.
+1. Click **Update firmware** and confirm.
+2. **Keep the gauge plugged in** until it says it's done (about 30 seconds).
 
 The app checks that the gauge comes back with the new version before it says the update is done. Your settings are kept.
 

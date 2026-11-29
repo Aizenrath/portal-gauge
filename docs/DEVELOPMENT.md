@@ -132,6 +132,15 @@ Newline-terminated ASCII at any baud rate (it's native USB).
 - **Building locally:** to get updates into a local build, put `PortalGauge-esp32c3.bin` / `PortalGauge-esp32c6.bin` and a `version.txt` in `companion/firmware/` before running `build_mac.sh` / `build_windows.bat`. In the Arduino IDE, use Sketch → Export Compiled Binary and take the `.ino.bin`.
 - **Blank boards:** the release also has `PortalGauge-<chip>-full.bin` (bootloader, partitions and app). Flash it at `0x0`, with esptool or the web flasher at https://espressif.github.io/esptool-js/.
 
+## App updates
+
+- The release workflow uploads `version.json` (app and firmware versions plus asset names) to every release.
+- The app reads `https://github.com/<repo>/releases/latest/download/version.json` 5 s after start and every 6 h. The repo is set in `UPDATE_REPO` in `portal_gauge.py`, and **it must be public** for customers to reach it. If the version is newer, the app offers **Update app**.
+- **Mac:** the app downloads the zip, unpacks it with `ditto`, then starts a small script that waits for the app to quit, swaps the `.app` in place and reopens it. This needs the app in a writable folder, i.e. Applications, not translocated.
+- **Windows:** the app downloads `PortalGauge.exe.new` next to the running exe, then starts a hidden batch file that waits for the app to exit, moves it over the old exe and starts it.
+- Files the app downloads itself carry no quarantine / Mark-of-the-Web flag, so updates don't trigger Gatekeeper or SmartScreen again.
+- CI runs the real Windows swap (`companion/tests/test_windows_updater.py`), and self-tests the **finished** .app and .exe (`--selftest`). That covers bundled firmware, esptool, serial ports, stats, HTTPS, and on Windows the pywin32 modules.
+
 ## Releasing (always test on a real light first)
 
 Customers only ever get the **latest** release. Every push goes to a separate **testing** pre-release first.
@@ -141,6 +150,7 @@ Customers only ever get the **latest** release. Every push goes to a separate **
    - Download `PortalGauge-mac.zip` from the *testing* release and open the app.
    - With the light on the previous firmware, run **Update firmware**. The app must report "installed, the light is back online", and the rings must follow the load.
    - Check the window's settings change the light, and that it reconnects after unplug/replug.
+   - **Windows:** run the same checks on a Windows PC with `PortalGauge.exe` from the testing release (connect, settings, firmware update, start at login).
 3. **Publish:** Actions → **Build apps** → **Run workflow**, tick **publish**, then **Run**. This builds the same commit into the **latest** release.
 
 ### Pinned toolchain
