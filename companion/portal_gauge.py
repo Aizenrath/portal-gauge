@@ -514,16 +514,28 @@ rm -rf "{work}"
     new_exe = exe + ".new"
     download(update["url"], new_exe, progress_cb)
     bat = os.path.join(tempfile.gettempdir(), "portalgauge-update.bat")
+    log = os.path.join(tempfile.gettempdir(), "portalgauge-update.log")
+    # A running .exe is locked, so 'move' keeps failing until the app has quit; then it succeeds.
     with open(bat, "w") as fh:
         fh.write(f"""@echo off
-rem Portal Gauge updater: wait for the app to quit, swap in the new version, start it.
-:wait
-tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)
+rem Portal Gauge updater: swap in the new version once the app has quit, then start it.
+echo %date% %time% updater started >> "{log}"
 set tries=0
 :swap
-move /Y "{new_exe}" "{exe}" >nul 2>&1 || (set /a tries+=1 & ping -n 2 127.0.0.1 >nul & if %tries% lss 15 goto swap)
+move /Y "{new_exe}" "{exe}" >nul 2>&1 && goto done
+set /a tries+=1
+if %tries% geq 90 goto fail
+ping -n 2 127.0.0.1 >nul
+goto swap
+:done
+echo %date% %time% swapped after %tries% retries >> "{log}"
 start "" "{exe}"
 del "%~f0"
+exit /b 0
+:fail
+echo %date% %time% gave up, the old app is still running >> "{log}"
+del "%~f0"
+exit /b 1
 """)
     return ["cmd.exe", "/c", bat]
 

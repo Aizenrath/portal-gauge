@@ -6,7 +6,8 @@ name: Build apps
 #    self-test on each.
 # 3. Publishes the result:
 #    - every push to main  -> the "testing" PRE-release (customers never see it)
-#    - Actions tab > Build apps > Run workflow with "publish" ticked -> the "latest" release
+#    - Actions tab > Build apps > Run workflow with "publish" ticked -> release "v<app version>",
+#      marked Latest (what customers and the app's update check get)
 #      (do this only after testing the build on a real light, see docs/DEVELOPMENT.md)
 #
 # The ESP32 core and NeoPixel library versions are PINNED. Only change them after testing on
@@ -146,6 +147,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: companion/portal_gauge.py
+          sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
         with:
@@ -169,22 +173,30 @@ jobs:
         id: ch
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" = "true" ]; then
-            echo "tag=latest" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"
+            echo "tag=v${{ steps.fw.outputs.app }}" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"
             echo "title=Portal Gauge ${{ steps.fw.outputs.app }} (firmware ${{ steps.fw.outputs.version }})" >> "$GITHUB_OUTPUT"
           else
             echo "tag=testing" >> "$GITHUB_OUTPUT"; echo "pre=true" >> "$GITHUB_OUTPUT"
             echo "title=TESTING - Portal Gauge ${{ steps.fw.outputs.app }} (firmware ${{ steps.fw.outputs.version }}) - not for customers" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Point the tag at this commit
+      # GitHub won't let this workflow MOVE an existing tag onto a commit that changes workflow
+      # files, so remove the old release + tag and create them fresh on this commit instead.
+      - name: Remove the previous release with this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git tag -f "${{ steps.ch.outputs.tag }}"
-          git push -f origin "refs/tags/${{ steps.ch.outputs.tag }}"
+          gh release delete "${{ steps.ch.outputs.tag }}" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          if [ "${{ steps.ch.outputs.pre }}" = "false" ]; then
+            # old single "latest" release from before versioned tags
+            gh release delete latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          fi
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ch.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.ch.outputs.title }}
           prerelease: ${{ steps.ch.outputs.pre }}
           make_latest: ${{ steps.ch.outputs.pre == 'false' }}
