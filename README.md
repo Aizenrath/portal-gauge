@@ -1,0 +1,121 @@
+# Portal Gauge
+
+**A desk gauge that shows how hard your computer is working.** Two glowing rings show your CPU, GPU or memory load, live. Designed and made by **Black Portal 3D**.
+
+- Works with **Mac** (Apple Silicon) and **Windows 10 / 11**
+- Powered by the USB-C cable, no batteries
+- Choose what each ring shows, its colours and brightness, plus night dimming and more
+- Light firmware updates from the app
+
+---
+
+## 1. Download the app
+
+Go to the **[latest release](../../releases/latest)** and download the file for your computer:
+
+| Your computer | Download |
+|---|---|
+| Mac (M1, M2, M3, M4) | **PortalGauge-mac.zip** |
+| Windows 10 / 11 | **PortalGauge.exe** |
+
+## 2. Install and open it
+
+### Mac
+1. Double-click **PortalGauge-mac.zip** to unzip it. You get **Portal Gauge**.
+2. Drag **Portal Gauge** into your **Applications** folder.
+3. **First time only:** right-click **Portal Gauge** and choose **Open**, then **Open** again in the dialog.
+   The app isn't from the App Store, so macOS asks once.
+   - If macOS says the app "can't be opened", go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+4. A ring icon appears in the **menu bar** at the top of the screen, and the Portal Gauge window opens.
+
+### Windows
+1. Move **PortalGauge.exe** somewhere permanent, e.g. your **Documents** folder or `C:\Program Files\Portal Gauge`.
+2. Double-click it.
+3. **First time only:** if a blue box says *"Windows protected your PC"*, click **More info**, then **Run anyway**.
+4. A ring icon appears in the **system tray** (bottom right, next to the clock; click **^** if you don't see it), and the Portal Gauge window opens.
+
+## 3. Plug in the gauge
+
+Connect the gauge to your computer with its USB-C cable. Within a few seconds the window shows **● Connected** and the rings start moving.
+
+- When the app isn't running, the rings show a slow white animation. That's normal.
+- To have the gauge work every time you turn on the computer, tick **Start at login** in the window.
+
+---
+
+## Using the app
+
+**Mac:** click the ring icon in the menu bar for the quick menu. Choose **Open Portal Gauge…** for the full window.
+**Windows:** click the tray icon for the window, right-click it for the quick menu.
+
+Closing the window keeps the gauge running. To stop it completely, use **Quit Portal Gauge**.
+
+### What you can change
+
+| Setting | What it does |
+|---|---|
+| **Left ring / Right ring** | What each ring shows: **CPU**, **RAM** (memory) or **GPU** (graphics). Default: CPU left, GPU right. |
+| **Brightness** | 4 levels. |
+| **Colours** | **Load gradient**: the ring goes green → yellow → red as the load rises. **Single colour**: pick one of the swatches, or **Custom…** for any colour. |
+| **Idle animation** | What the rings do when the app isn't running: comet, breathing or off. |
+| **Speed** | How fast the rings follow the load: fast, normal or smooth. |
+| **Peak marker** | Marks the highest recent load for a few seconds. |
+| **Show unlit ring** | A faint glow on the unlit part of each ring. |
+| **Pulse above 95 %** | The ring pulses when the load is nearly maxed out. |
+| **Night mode** | Dims the gauge between the times you choose. |
+| **Start at login** | Starts the app automatically, with just the icon. |
+
+The gauge remembers its own settings (rings, colours, brightness, effects), even when unplugged or moved to another computer.
+
+### Reading the gauge
+- Each ring has 8 segments, and each one is about 12.5 % load. The bar starts at the small gap at the bottom and fills clockwise.
+- If a ring is set to **GPU** but your computer doesn't report graphics load, it shows **RAM** instead. The app tells you when this happens.
+
+---
+
+## Updating the gauge's firmware
+
+New app versions can include improvements for the gauge itself.
+
+1. Download and install the newest app (steps 1–2 above). It replaces the old one.
+2. Open the window. If there's an update, the **Firmware** section says **Update available**.
+3. Click **Update firmware** and confirm. **Keep the gauge plugged in** until it says it's done (about 20 seconds).
+
+Your settings are kept. If an update is interrupted, unplug the gauge, plug it back in and click **Update firmware** again.
+
+---
+
+## Troubleshooting
+
+**The window says "Looking for the light…"**
+- Check the USB-C cable is firmly connected at both ends. Some cables are **charge-only**, so try another cable if it never connects.
+- Try a different USB port, preferably directly on the computer rather than through a hub.
+- Only one program can talk to the gauge at a time. Close any other software that uses serial/USB devices (e.g. Arduino IDE).
+
+**The rings show the white animation but no load**
+- The app isn't running or isn't connected. Open it from Applications (Mac) or the .exe (Windows).
+
+**The GPU ring shows the same as RAM**
+- Your computer doesn't report graphics load to apps. The note in the window confirms this. Set that ring to CPU or RAM instead.
+
+**Windows: the antivirus warns about PortalGauge.exe**
+- Small independent apps without a paid code-signing certificate sometimes get flagged. The app only reads load numbers and talks to the gauge over USB.
+
+**Mac: "Portal Gauge is damaged and can't be opened"**
+- This happens to downloaded apps that macOS hasn't seen before. Open **Terminal** and paste this line, then open the app again:
+  `xattr -dr com.apple.quarantine "/Applications/Portal Gauge.app"`
+
+**The gauge is too bright at night**
+- Turn on **Night mode** and set the hours, or lower the **Brightness**.
+
+## Uninstall
+- **Mac:** quit from the menu-bar icon, untick *Start at login* first if it was on, then drag **Portal Gauge** from Applications to the Bin.
+- **Windows:** quit from the tray icon, untick *Start at login* first if it was on, then delete **PortalGauge.exe**.
+
+## Support
+
+Questions or problems? Contact **Black Portal 3D**: <!-- add your Instagram / email / website here -->
+
+---
+
+*Building or modifying Portal Gauge yourself? See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).*
