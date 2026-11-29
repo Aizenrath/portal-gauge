@@ -140,7 +140,11 @@ If the gauge doesn't come back after an update:
 
 ## Support
 
-Questions or problems? Contact **Black Portal 3D**: <!-- add your Instagram / email / website here -->
+Questions or problems? Contact **Black Portal 3D**:
+
+- Website: [www.blackportal3d.com](https://www.blackportal3d.com)
+- Email: [info@blackportal3d.com](mailto:info@blackportal3d.com)
+- Instagram: [@blackportal_3d](https://www.instagram.com/blackportal_3d/)
 
 ---
 
