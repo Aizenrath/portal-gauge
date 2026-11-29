@@ -106,26 +106,34 @@ jobs:
     needs: [firmware, build]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: out
           merge-multiple: true
 
-      - name: Read firmware version
+      - name: Read versions
         id: fw
         run: |
           echo "version=$(cat out/version.txt)" >> "$GITHUB_OUTPUT"
+          echo "app=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' companion/portal_gauge.py)" >> "$GITHUB_OUTPUT"
           find out -type f | sort
+
+      - name: Point the "latest" tag at this commit
+        run: |
+          git tag -f latest
+          git push -f origin refs/tags/latest
 
       - name: Publish to the "latest" release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Portal Gauge (latest)
+          name: Portal Gauge ${{ steps.fw.outputs.app }} (firmware ${{ steps.fw.outputs.version }})
           prerelease: false
           make_latest: true
           body: |
-            **Firmware ${{ steps.fw.outputs.version }}** is included in both apps. Update the light from the app's Firmware section.
+            **App ${{ steps.fw.outputs.app }}** with **firmware ${{ steps.fw.outputs.version }}** included in both apps. Update the light from the app's Firmware section.
 
             | File | For |
             |---|---|
