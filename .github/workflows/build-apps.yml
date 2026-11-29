@@ -4,13 +4,27 @@ name: Build apps
 # 2. Builds the companion app (menu-bar/tray icon + settings window) for macOS (Apple Silicon,
 #    zipped .app) and Windows (.exe) with that firmware bundled for in-app updates, after a UI
 #    self-test on each.
-# 3. Publishes everything to the "latest" release.
-# Runs on every push to main that touches the app or firmware, or by hand from the Actions tab.
+# 3. Publishes the result:
+#    - every push to main  -> the "testing" PRE-release (customers never see it)
+#    - Actions tab > Build apps > Run workflow with "publish" ticked -> the "latest" release
+#      (do this only after testing the build on a real light, see docs/DEVELOPMENT.md)
+#
+# The ESP32 core and NeoPixel library versions are PINNED. Only change them after testing on
+# hardware: core 3.3.12 produced firmware that ran but did not answer over USB.
+env:
+  ESP32_CORE: "3.3.10"
+  NEOPIXEL: "1.15.6"
+
 on:
   push:
     branches: [main]
     paths: ["companion/**", "firmware/**", ".github/workflows/build-apps.yml"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to customers (the 'latest' release). Only after testing on a real light."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -26,8 +40,10 @@ jobs:
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
-          arduino-cli lib install "Adafruit NeoPixel"
+          arduino-cli core install "esp32:esp32@${ESP32_CORE}"
+          arduino-cli lib install "Adafruit NeoPixel@${NEOPIXEL}"
+          arduino-cli core list
+          arduino-cli lib list
       - name: Compile for ESP32-C3 and ESP32-C6
         run: |
           mkdir -p fw
@@ -120,18 +136,29 @@ jobs:
           echo "app=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' companion/portal_gauge.py)" >> "$GITHUB_OUTPUT"
           find out -type f | sort
 
-      - name: Point the "latest" tag at this commit
+      - name: Choose channel
+        id: ch
         run: |
-          git tag -f latest
-          git push -f origin refs/tags/latest
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" = "true" ]; then
+            echo "tag=latest" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"
+            echo "title=Portal Gauge ${{ steps.fw.outputs.app }} (firmware ${{ steps.fw.outputs.version }})" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=testing" >> "$GITHUB_OUTPUT"; echo "pre=true" >> "$GITHUB_OUTPUT"
+            echo "title=TESTING - Portal Gauge ${{ steps.fw.outputs.app }} (firmware ${{ steps.fw.outputs.version }}) - not for customers" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Publish to the "latest" release
+      - name: Point the tag at this commit
+        run: |
+          git tag -f "${{ steps.ch.outputs.tag }}"
+          git push -f origin "refs/tags/${{ steps.ch.outputs.tag }}"
+
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Portal Gauge ${{ steps.fw.outputs.app }} (firmware ${{ steps.fw.outputs.version }})
-          prerelease: false
-          make_latest: true
+          tag_name: ${{ steps.ch.outputs.tag }}
+          name: ${{ steps.ch.outputs.title }}
+          prerelease: ${{ steps.ch.outputs.pre }}
+          make_latest: ${{ steps.ch.outputs.pre == 'false' }}
           body: |
             **App ${{ steps.fw.outputs.app }}** with **firmware ${{ steps.fw.outputs.version }}** included in both apps. Update the light from the app's Firmware section.
 
@@ -142,7 +169,7 @@ jobs:
             | PortalGauge-esp32c3.bin / -esp32c6.bin | Firmware program only (the app installs these for you) |
             | PortalGauge-esp32c3-full.bin / -esp32c6-full.bin | Complete image for a blank board, flash at 0x0 |
 
-            See the README for step-by-step instructions. Built from commit ${{ github.sha }}.
+            See the README for step-by-step instructions. Built from commit ${{ github.sha }} with ESP32 core ${{ env.ESP32_CORE }}.
           files: |
             out/dist/PortalGauge-mac.zip
             out/dist/PortalGauge.exe

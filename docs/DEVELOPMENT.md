@@ -132,8 +132,17 @@ Newline-terminated ASCII at any baud rate (it's native USB).
 - **Building locally:** to get updates into a local build, put `PortalGauge-esp32c3.bin` / `PortalGauge-esp32c6.bin` and a `version.txt` in `companion/firmware/` before running `build_mac.sh` / `build_windows.bat`. In the Arduino IDE, use Sketch → Export Compiled Binary and take the `.ino.bin`.
 - **Blank boards:** the release also has `PortalGauge-<chip>-full.bin` (bootloader, partitions and app). Flash it at `0x0`, with esptool or the web flasher at https://espressif.github.io/esptool-js/.
 
-## Releasing
+## Releasing (always test on a real light first)
 
-1. Push to `main`. The **Build apps** workflow runs (Actions tab) and replaces the files in the **latest** release.
-2. The release page is what customers download from, so check it after each build.
+Customers only ever get the **latest** release. Every push goes to a separate **testing** pre-release first.
+
+1. Push to `main`. **Build apps** runs and updates the **testing** pre-release (title starts with "TESTING").
+2. **Test on a real light:**
+   - Download `PortalGauge-mac.zip` from the *testing* release and open the app.
+   - With the light on the previous firmware, run **Update firmware**. The app must report "installed, the light is back online", and the rings must follow the load.
+   - Check the window's settings change the light, and that it reconnects after unplug/replug.
+3. **Publish:** Actions → **Build apps** → **Run workflow**, tick **publish**, then **Run**. This builds the same commit into the **latest** release.
+
+### Pinned toolchain
+The workflow pins **ESP32 core 3.3.10** and **Adafruit NeoPixel 1.15.6** (`ESP32_CORE` / `NEOPIXEL` at the top of the workflow). Core **3.3.12** built firmware that ran but didn't answer over USB, so any version change must go through the testing step above. Keep your Arduino IDE on the same versions so local builds match.
 3. The builds are not code-signed. To remove the first-launch warnings later: notarise the Mac app (Apple Developer account, $99/year) and sign the Windows exe with a code-signing certificate.

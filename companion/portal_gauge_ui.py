@@ -392,8 +392,8 @@ class SettingsWindow(QWidget):
         answer = QMessageBox.question(
             self, "Update firmware",
             f"Install firmware {bundled} on the light (now {cur})?\n\n"
-            "It takes about 20 seconds. Keep the light plugged in until it's done. "
-            "Your light's settings are kept.")
+            "It takes about 30 seconds, including a check that the light comes back. "
+            "Keep it plugged in until it's done. Your light's settings are kept.")
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.flashing = True
@@ -467,7 +467,7 @@ class SettingsWindow(QWidget):
 
         bundled, _files = pg.bundled_firmware()
         if self.flashing:
-            text, can = "Updating… keep the light plugged in.", False
+            text, can = "Updating… keep the light plugged in until this finishes.", False
         elif not bundled:
             text, can = "This app build doesn't include firmware updates.", False
         elif not link.connected:

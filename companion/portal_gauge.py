@@ -30,7 +30,7 @@ import time
 import psutil
 
 APP_NAME = "Portal Gauge"
-APP_VERSION = "2.4.0"
+APP_VERSION = "2.4.1"
 DEVICE_ID = "PORTAL-GAUGE"
 ESPRESSIF_VID = 0x303A          # only ports with this USB vendor ID are ever probed
 SEND_INTERVAL = 0.5             # seconds between stat updates
@@ -649,10 +649,26 @@ class DeviceLink(threading.Thread):
             return False, "Couldn't release the USB port."
         try:
             time.sleep(0.5)
-            return flash_firmware(port, chip, progress_cb, log)
+            ok, msg = flash_firmware(port, chip, progress_cb, log)
         finally:
             time.sleep(2.0)            # let the light reboot and come back on USB
             self.resume()
+        if not ok:
+            return ok, msg
+        # Don't report success until the light is back and answering with the new version.
+        expected, _ = bundled_firmware()
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            if self.connected and self.fw_version:
+                if self.fw_version == expected:
+                    return True, f"Firmware {expected} installed. The light is back online."
+                return False, (f"The light is back but reports firmware {self.fw_version} instead of "
+                               f"{expected}. Try the update again.")
+            time.sleep(0.5)
+        return False, ("The new firmware was written, but the light hasn't come back yet.\n\n"
+                       "Unplug the light, wait 3 seconds and plug it back in. It should reconnect "
+                       "within a few seconds.\n\nIf it still doesn't, see \"Recovering the light\" "
+                       "in the Portal Gauge guide.")
 
     def run(self) -> None:
         while not self.stop_event.is_set():

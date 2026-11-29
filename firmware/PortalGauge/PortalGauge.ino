@@ -31,8 +31,9 @@
     Light -> host:  STATE P<l><r> B<b> T<t> K<rrggbb> I<i> S<s> A<a> D<d> H<h> N<n>
                     (after identify and whenever a setting changes)
 
-  Arduino IDE: board "ESP32C6 Dev Module" or "ESP32C3 Dev Module" (esp32 core 3.x), Tools > USB CDC On Boot: Enabled (recommended),
-  library "Adafruit NeoPixel".
+  Arduino IDE: board "ESP32C6 Dev Module" or "ESP32C3 Dev Module", Tools > USB CDC On Boot: Enabled.
+  Tested with: esp32 core 3.3.10 and Adafruit NeoPixel 1.15.6. Other core versions are NOT
+  guaranteed: core 3.3.12 builds ran but did not answer over USB.
 */
 
 #include <Adafruit_NeoPixel.h>
@@ -50,7 +51,7 @@
 // Hardware configuration - adjust after assembly
 // ------------------------------------------------------------------
 #define FW_ID      "PORTAL-GAUGE"
-#define FW_VERSION "2.3.0"
+#define FW_VERSION "2.3.1"
 
 constexpr uint8_t PIN_LEDS        = 2;   // data out to LEFT ring DIN
 constexpr uint8_t PIN_BUTTON      = 9;   // on-board BOOT button (active low)

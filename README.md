@@ -85,7 +85,21 @@ New app versions can include improvements for the gauge itself.
 2. Open the window. If there's an update, the **Firmware** section says **Update available**.
 3. Click **Update firmware** and confirm. **Keep the gauge plugged in** until it says it's done (about 20 seconds).
 
-Your settings are kept. If an update is interrupted, unplug the gauge, plug it back in and click **Update firmware** again.
+The app checks that the gauge comes back with the new version before it says the update is done. Your settings are kept.
+
+### Recovering the light
+If the gauge doesn't come back after an update:
+1. **Unplug it, wait 3 seconds, plug it back in.** This fixes it almost every time. The app reconnects within a few seconds.
+2. Still nothing? Quit and reopen the app, then click **Update firmware** again.
+3. If the rings stay dark or the app never finds the gauge, you can restore it from a web page. Use **Chrome** or **Edge** on a computer:
+   1. Download the full firmware file for your gauge from the [latest release](../../releases/latest): **PortalGauge-esp32c3-full.bin**. If support told you that you have the C6 model, take **PortalGauge-esp32c6-full.bin** instead.
+   2. Quit the Portal Gauge app.
+   3. Open https://espressif.github.io/esptool-js/, click **Connect** and pick the gauge (*USB JTAG/serial debug unit*).
+   4. Set **Flash Address** to `0x0`, choose the file you downloaded and click **Program**.
+   5. When it finishes, unplug and replug the gauge and open the app.
+
+   This restores the factory firmware and resets the gauge's settings.
+4. Still stuck? Contact us (see **Support** below) and we'll sort it out.
 
 ---
 
