@@ -23,9 +23,13 @@ Go to the **[latest release](../../releases/latest)** and download the file for 
 ### Mac
 1. Double-click **PortalGauge-mac.zip** to unzip it. You get **Portal Gauge**.
 2. Drag **Portal Gauge** into your **Applications** folder.
-3. **First time only:** right-click **Portal Gauge** and choose **Open**, then **Open** again in the dialog.
-   The app isn't from the App Store, so macOS asks once.
-   - If macOS says the app "can't be opened", go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+3. **First time only:** macOS checks apps downloaded from outside the App Store, so the first launch takes these steps:
+   1. Double-click **Portal Gauge**. macOS says it can't verify the app. Click **Done** (not "Move to Bin").
+   2. Open **System Settings → Privacy & Security** and scroll down to **Security**.
+   3. Next to *"Portal Gauge" was blocked…*, click **Open Anyway**, then confirm with your password or Touch ID.
+   4. Click **Open Anyway** once more in the dialog that appears.
+
+   After that it opens normally every time.
 4. A ring icon appears in the **menu bar** at the top of the screen, and the Portal Gauge window opens.
 
 ### Windows
@@ -100,6 +104,9 @@ Your settings are kept. If an update is interrupted, unplug the gauge, plug it b
 
 **Windows: the antivirus warns about PortalGauge.exe**
 - Small independent apps without a paid code-signing certificate sometimes get flagged. The app only reads load numbers and talks to the gauge over USB.
+
+**Mac: macOS says it can't verify the app, or there's no "Open Anyway" button**
+- Follow step 2.3 above. The **Open Anyway** button appears in Privacy & Security only after you've tried to open the app once, and only for about an hour after that.
 
 **Mac: "Portal Gauge is damaged and can't be opened"**
 - This happens to downloaded apps that macOS hasn't seen before. Open **Terminal** and paste this line, then open the app again:
